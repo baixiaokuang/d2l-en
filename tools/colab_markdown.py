@@ -228,6 +228,38 @@ class Book:
     def _url(self, source):
         return self.base + "/" + quote(source.relative_to(self.root).with_suffix(".ipynb").as_posix())
 
+    def notebook_index(self):
+        contents = self.root / "index.md"
+        lines = ["# Colab notebooks by chapter", "",
+                 "Select a chapter title to open its overview in Google Colab, or select a section to open that lesson."]
+        listed = []
+
+        def link(page):
+            listed.append(page)
+            number = self.numbers.get(page)
+            title = self.titles[page]
+            label = f"{number}. {title}" if number else title
+            return f"[{label}]({self._url(page)})"
+
+        for fence in FENCE.finditer(contents.read_text(encoding="utf-8")):
+            if fence[1] != "toc":
+                continue
+            pages = _toc_pages(contents, fence[2])
+            if ":numbered:" not in fence[2]:
+                lines.extend(["", "## Back matter" if listed else "## Front matter", ""])
+                lines.extend("- " + link(page) for page in pages)
+                continue
+            for chapter in pages:
+                lines.extend(["", "## " + link(chapter)])
+                for sub in FENCE.finditer(self.sources[chapter]):
+                    if sub[1] == "toc":
+                        lines.append("")
+                        lines.extend("- " + link(page) for page in _toc_pages(chapter, sub[2]))
+
+        if Counter(listed) != Counter(self.sources.keys()):
+            raise ValueError("The book table of contents must list each chapter notebook exactly once.")
+        return "\n".join(lines) + "\n"
+
     def _index_labels(self, source, text):
         counters = Counter()
         for kind, content in _raw_cells(text, self.framework(source)):

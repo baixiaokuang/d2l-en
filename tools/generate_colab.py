@@ -72,7 +72,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--pilots", action="store_true", help="Generate the three pilot notebooks")
-    modes.add_argument("--all", action="store_true", help="Generate all chapter notebooks")
+    modes.add_argument("--all", action="store_true", help="Generate all chapter notebooks and their index")
     parser.add_argument("sources", nargs="*", type=Path, help="Specific chapter Markdown paths")
     parser.add_argument("--check", action="store_true", help="Report stale notebooks without modifying them")
     args = parser.parse_args()
@@ -97,6 +97,11 @@ def main():
         if destination.is_file() and destination.read_text(encoding="utf-8") == content:
             continue
         changes[destination] = content
+    if args.all:
+        index = ROOT / "notebook-index.md"
+        content = book.notebook_index()
+        if not index.is_file() or index.read_text(encoding="utf-8") != content:
+            changes[index] = content
     if args.all and args.check:
         expected = {ROOT / source.with_suffix(".ipynb") for source in sources}
         extra = sorted(set(ROOT.glob("chapter_*/*.ipynb")) - expected)
@@ -105,10 +110,11 @@ def main():
             parser.exit(1, f"Notebooks without a chapter Markdown source:\n{names}\n")
     if args.check and changes:
         names = "\n".join(str(path.relative_to(ROOT)) for path in changes)
-        parser.exit(1, f"Stale notebooks:\n{names}\n")
+        parser.exit(1, f"Stale generated files:\n{names}\n")
     for path, content in changes.items():
         path.write_text(content, encoding="utf-8")
-    print(f"{'Checked' if args.check else 'Generated'} {len(sources)} notebooks.")
+    print(f"{'Checked' if args.check else 'Generated'} {len(sources)} notebooks"
+          + (" and their index." if args.all else "."))
 
 
 if __name__ == "__main__":
